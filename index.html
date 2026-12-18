@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LOCK.GG</title>
-<meta name="claude:search" content="LOCK.GG is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes, frequent teammates and whether they are in a live game, plus a list of top live games, a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
+<meta name="claude:search" content="LOCK.GG is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards and item builds, most played heroes, frequent teammates and whether they are in a live game, plus a list of top live games, a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
@@ -155,6 +155,11 @@ select{background:var(--panel);border:1px solid var(--line);border-radius:4px;pa
 .sb th:first-child,.sb td:first-child{text-align:left;width:46%}
 .sb td:first-child button{display:flex;align-items:center;gap:8px}.sb td:first-child button:hover{color:var(--amber)}
 .sb tr.me td{background:rgba(233,165,63,.1)}
+.sb tr.it td{border-top:0;padding:0 6px 9px;text-align:left;white-space:normal}
+.items{display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100vw - 92px)}
+.itm{--ic:var(--dim);width:30px;height:30px;position:relative;display:inline-grid;place-items:center;border-radius:4px;overflow:hidden;border:1px solid var(--ic);background:color-mix(in srgb,var(--ic) 20%,var(--panel));font:800 11px var(--display);color:var(--ic)}
+.itm img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:color-mix(in srgb,var(--ic) 45%,#0b0f11)}
+.itm.weapon{--ic:#e0963f}.itm.vitality{--ic:#7cc36a}.itm.spirit{--ic:#b48be6}
 @media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:620px){.mrow{grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 14px;row-gap:8px}.mrow .res{grid-area:1/1}.mrow .hero{grid-area:1/2/2/4}.mrow .chev{grid-area:1/4}.mrow .when{grid-area:2/1}.mrow .kda{grid-area:2/2}.mrow .souls{grid-area:2/3}.mrow .cs{display:none}.mrow .when b{font-size:17px}.mark small{display:none}}
 </style>
@@ -294,6 +299,25 @@ async function resolveRanks(ids){
   try{(await api('/v1/players/rank',{account_ids:need.join(',')})).forEach(r=>rankCache.set(r.account_id,r.badge))}catch(e){}
 }
 
+const items=new Map();let itemsLoaded=null;
+const SAMPLE_ITEMS={weapon:['Headshot Booster','Rapid Rounds','Tesla Bullets','Toxic Bullets','Burst Fire','Glass Cannon'],vitality:['Extra Health','Healing Rite','Enduring Speed','Fortitude','Lifestrike','Colossus'],spirit:['Extra Spirit','Mystic Burst','Improved Spirit','Superior Cooldown','Boundless Spirit','Mystic Reverb']};
+function loadItems(){
+  if(itemsLoaded)return itemsLoaded;
+  return itemsLoaded=(async()=>{
+    if(!live){let n=0;for(const[slot,list] of Object.entries(SAMPLE_ITEMS))for(const name of list){n--;items.set(n,{name,slot,cls:'sample'+n,comp:[]})}return}
+    let c=store.get('sl.items');
+    if(!c||Date.now()-c.t>864e5){const r=await api('/v1/assets/items/by-type/upgrade');
+      c={t:Date.now(),l:r.map(x=>({id:x.id,name:x.name,slot:x.item_slot_type,cls:x.class_name,comp:x.component_items||[],img:x.shop_image_small_webp||x.shop_image_webp||x.image_webp||x.shop_image_small||x.shop_image||x.image||''}))};store.set('sl.items',c)}
+    c.l.forEach(x=>items.set(x.id,x));
+  })().catch(()=>{itemsLoaded=null});
+}
+/* Final build: unsold shop items, minus components that were built into a bigger item the player also holds. */
+function buildHTML(ids){
+  if(!ids||!ids.length)return'';
+  const own=[...new Set(ids)].map(i=>items.get(i)).filter(Boolean),used=new Set(own.flatMap(x=>x.comp||[])),fin=own.filter(x=>!used.has(x.cls));
+  return fin.length?`<div class="items">${fin.map(x=>`<span class="itm ${esc(x.slot)}" title="${esc(x.name)}" role="img" aria-label="${esc(x.name)}"><span aria-hidden="true">${esc(x.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`).join('')}</div>`:'';
+}
+
 /* ---------- sample data, shown only when the live API can't be reached ---------- */
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function makeSample(){
@@ -317,10 +341,11 @@ function sampleLive(){
       players:pick.map((h,i)=>{const id=k===0&&i===0?0:-(1000+k*20+i);if(id)names.set(id,{name:'Sample '+(i<6?'amber ':'sapphire ')+(i%6+1)});return{account_id:id,hero_id:h,team:i<6?0:1}})}});
 }
 function sampleBoard(m){
-  const r=rng(m.match_id),ids=[...heroes.keys()].filter(h=>h!==m.hero_id).sort(()=>r()-.5).slice(0,11),players=[];
+  const r=rng(m.match_id),ids=[...heroes.keys()].filter(h=>h!==m.hero_id).sort(()=>r()-.5).slice(0,11),players=[],kit=()=>[...items.keys()].sort(()=>r()-.5).slice(0,6+Math.floor(r()*5)).sort((a,b)=>b-a);
   for(let i=0;i<12;i++){const me=i===0,team=me?m.player_team:(i<6?m.player_team:1-m.player_team),w=team===m.match_result;
     players.push(me?{account_id:0,hero_id:m.hero_id,team,kills:m.player_kills,deaths:m.player_deaths,assists:m.player_assists,net_worth:m.net_worth,last_hits:m.last_hits,dmg:Math.round(m.net_worth*(.7+r()*.5))}
       :{account_id:-100-i,hero_id:ids[i-1],team,kills:Math.round((w?8:5)+r()*8),deaths:Math.round((w?3:6)+r()*6),assists:Math.round(4+r()*12),net_worth:Math.round(m.net_worth*(.75+r()*.5)),last_hits:Math.round(m.last_hits*(.6+r()*.7)),dmg:Math.round(m.net_worth*(.5+r()*.8))});
+    players[i].items=kit();
     if(!me)names.set(-100-i,{name:'Sample '+(i<6?'ally ':'enemy ')+(i<6?i:i-5)});
   }
   return{players,winner:m.match_result};
@@ -447,15 +472,15 @@ async function toggleMatch(btn){
   try{
     let b=cache.board[id];
     if(!b){
-      if(P.sample)b=sampleBoard(m);
+      if(P.sample){await loadItems();b=sampleBoard(m)}
       else{const d=await api(`/v1/matches/${id}/metadata`),mi=d.match_info||d;
-        b={winner:tm(mi.winning_team),players:(mi.players||[]).map(p=>({account_id:p.account_id,hero_id:p.hero_id,team:tm(p.team),kills:p.kills,deaths:p.deaths,assists:p.assists,net_worth:p.net_worth,last_hits:p.last_hits,dmg:p.stats?.length?p.stats.at(-1).player_damage:null}))};
-        await resolveNames(b.players.map(p=>p.account_id))}
+        b={winner:tm(mi.winning_team),players:(mi.players||[]).map(p=>({account_id:p.account_id,hero_id:p.hero_id,team:tm(p.team),kills:p.kills,deaths:p.deaths,assists:p.assists,net_worth:p.net_worth,last_hits:p.last_hits,dmg:p.stats?.length?p.stats.at(-1).player_damage:null,items:(p.items||[]).filter(i=>!i.sold_time_s).sort((a,c)=>(a.game_time_s||0)-(c.game_time_s||0)).map(i=>i.item_id)}))};
+        await Promise.all([resolveNames(b.players.map(p=>p.account_id)),loadItems()])}
       cache.board[id]=b;
     }
     if(!b.players.length)throw Object.assign(new Error('empty'),{status:404});
-    box.innerHTML=[0,1].map(t=>`<table class="sb ${t?'s':''}"><caption>${t?'The Sapphire Flame':'The Amber Hand'} ${b.winner===t?'· Victory':'· Defeat'}</caption><thead><tr><th>Player</th><th>K / D / A</th><th>Souls</th><th>Damage</th><th>Last hits</th></tr></thead><tbody>${b.players.filter(p=>p.team===t).sort((a,c)=>c.net_worth-a.net_worth).map(p=>{const nm=p.account_id===P.id?P.profile.personaname:names.get(p.account_id)?.name||(p.account_id?'Account '+p.account_id:'Anonymous');
-      return`<tr class="${p.account_id===P.id?'me':''}"><td>${P.sample||!p.account_id?`<span style="display:flex;align-items:center;gap:8px">${heroIcon(p.hero_id,'sm')}${esc(nm)}</span>`:`<button data-act="load" data-id="${p.account_id}">${heroIcon(p.hero_id,'sm')}<span>${esc(nm)}</span></button>`}</td><td>${p.kills} / ${p.deaths} / ${p.assists}</td><td>${fmtK(p.net_worth)}</td><td>${p.dmg==null?'–':fmtK(p.dmg)}</td><td>${p.last_hits??'–'}</td></tr>`}).join('')}</tbody></table>`).join('');
+    box.innerHTML=[0,1].map(t=>`<table class="sb ${t?'s':''}"><caption>${t?'The Sapphire Flame':'The Amber Hand'} ${b.winner===t?'· Victory':'· Defeat'}</caption><thead><tr><th>Player</th><th>K / D / A</th><th>Souls</th><th>Damage</th><th>Last hits</th></tr></thead><tbody>${b.players.filter(p=>p.team===t).sort((a,c)=>c.net_worth-a.net_worth).map(p=>{const nm=p.account_id===P.id?P.profile.personaname:names.get(p.account_id)?.name||(p.account_id?'Account '+p.account_id:'Anonymous'),bh=buildHTML(p.items);
+      return`<tr class="${p.account_id===P.id?'me':''}"><td>${P.sample||!p.account_id?`<span style="display:flex;align-items:center;gap:8px">${heroIcon(p.hero_id,'sm')}${esc(nm)}</span>`:`<button data-act="load" data-id="${p.account_id}">${heroIcon(p.hero_id,'sm')}<span>${esc(nm)}</span></button>`}</td><td>${p.kills} / ${p.deaths} / ${p.assists}</td><td>${fmtK(p.net_worth)}</td><td>${p.dmg==null?'–':fmtK(p.dmg)}</td><td>${p.last_hits??'–'}</td></tr>${bh?`<tr class="it ${p.account_id===P.id?'me':''}"><td colspan="5">${bh}</td></tr>`:''}`}).join('')}</tbody></table>`).join('');
     box.dataset.done=1;
   }catch(e){box.innerHTML=`<p class="dim">${e.status===404?'The full scoreboard for this match is not available from the Deadlock API.':esc(whyFailed(e,'this scoreboard'))}</p>`}
 }
