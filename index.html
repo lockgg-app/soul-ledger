@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Soul Ledger</title>
-<meta name="claude:search" content="Soul Ledger is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes and frequent teammates, plus a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
+<title>LOCK.GG</title>
+<meta name="claude:search" content="LOCK.GG is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes and frequent teammates, plus a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
@@ -57,7 +57,7 @@ a{color:var(--amber)}
 </style>
 <header class="top">
   <div class="wrap">
-    <div class="mark"><h1>Soul <span>Ledger</span></h1><small>Deadlock player stats</small></div>
+    <div class="mark"><h1>Lock<span>.GG</span></h1><small>Deadlock player stats</small></div>
     <div class="search">
       <form id="searchForm" role="search" autocomplete="off">
         <input id="q" type="search" aria-label="Find a player" placeholder="Steam name, ID or profile link">
@@ -186,7 +186,7 @@ footer{border-top:3px double var(--line);padding:18px 0 32px;font-size:13px;colo
     <div class="panel scroll" id="meta"></div>
   </section>
 </main>
-<footer><div class="wrap">Match data comes from <a href="https://deadlock-api.com">deadlock-api.com</a>, a free community project. Soul Ledger is not affiliated with Valve. Deadlock is a trademark of Valve Corporation.</div></footer>
+<footer><div class="wrap">Match data comes from <a href="https://deadlock-api.com">deadlock-api.com</a>, a free community project. LOCK.GG is not affiliated with Valve. Deadlock is a trademark of Valve Corporation.</div></footer>
 
 <script>
 'use strict';
@@ -436,7 +436,7 @@ function render(){
   const rec=live?store.get('sl.recent',[]):[];
   $('recent').hidden=!rec.length;$('recent').innerHTML='<span class="dim">Recent</span>'+rec.map(r=>`<button class="chip" data-act="load" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('');
   $('note').hidden=live;
-  if(!live)$('note').innerHTML=`<span><b>This page can't reach deadlock-api.com, so everything below is made-up sample data.</b> Hosted previews block outside requests. Open the downloaded Soul Ledger file in your browser to look up real players.</span><button data-act="retry">Try live data again</button>`;
+  if(!live)$('note').innerHTML=`<span><b>This page can't reach deadlock-api.com, so everything below is made-up sample data.</b> Previews inside Claude block outside requests. On the live site, check your connection and try again.</span><button data-act="retry">Try live data again</button>`;
   if(st.view==='player')renderPlayer();else if(st.view==='leaderboard')renderLeaderboard();else renderHeroes();
   if(location.hash.slice(1)!==st.view)try{history.replaceState(null,'','#'+st.view)}catch(e){}
 }
