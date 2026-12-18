@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LOCK.GG</title>
-<meta name="claude:search" content="LOCK.GG is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes and frequent teammates, plus a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
+<meta name="claude:search" content="LOCK.GG is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes, frequent teammates and whether they are in a live game, plus a list of top live games, a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
@@ -67,6 +67,7 @@ a{color:var(--amber)}
     </div>
     <nav class="tabs" aria-label="Sections">
       <a href="#player" data-view="player">Player</a>
+      <a href="#live" data-view="live">Live</a>
       <a href="#leaderboard" data-view="leaderboard">Leaderboard</a>
       <a href="#heroes" data-view="heroes">Heroes</a>
     </nav>
@@ -173,8 +174,32 @@ select{background:var(--panel);border:1px solid var(--line);border-radius:4px;pa
 .meter::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dim)}
 .meter i{position:absolute;top:0;bottom:0;background:var(--win)}.meter i.lo{background:var(--loss)}
 .scroll{overflow-x:auto}
+.live{margin-top:20px;padding:14px 16px;border-left:5px solid var(--loss)}
+.live.off{border-left-color:var(--line);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;color:var(--dim);font-size:13px}
+.livehd{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin-bottom:10px}.livehd h3{font-size:24px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--loss);margin-right:8px;vertical-align:middle;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}
+.side-t h4{margin:0 0 4px;font:800 17px var(--display);text-transform:uppercase;color:var(--amber);display:flex;justify-content:space-between;gap:8px}
+.side-t.s h4{color:var(--sapphire)}
+.side-t li{display:flex;align-items:center;gap:8px;padding:4px 6px;border-top:1px solid var(--line);min-width:0}
+.side-t li.me{background:rgba(233,165,63,.1)}
+.side-t li .nm{flex:1;min-width:0;overflow-wrap:anywhere}.side-t li button.nm:hover{color:var(--amber)}
+.side-t li small{color:var(--dim);text-align:right}
+.lm{border:1px solid var(--line);border-radius:6px;background:var(--panel);margin-bottom:8px}
+.lmrow{display:grid;grid-template-columns:74px minmax(0,1fr) 20px minmax(0,1fr) 84px 14px;gap:10px;align-items:center;width:100%;padding:10px 12px}
+.lmrow:hover{background:var(--raise)}
+.lmrow b{font:800 21px/1.05 var(--display);display:block}.lmrow i{font-style:normal;font-size:12px;color:var(--dim);display:block;margin-top:3px}
+.icons{display:flex;flex-wrap:wrap;gap:3px}
+.lmrow[aria-expanded=true] .chev{transform:rotate(90deg)}
+@media (max-width:620px){.sides{grid-template-columns:minmax(0,1fr)}.lmrow{grid-template-columns:60px minmax(0,1fr) 14px}.lmrow .vs,.lmrow .watch{display:none}.lmrow .meta{grid-area:1/1/3/2}.lmrow .t0{grid-area:1/2}.lmrow .t1{grid-area:2/2}.lmrow .chev{grid-area:1/3}}
 footer{border-top:3px double var(--line);padding:18px 0 32px;font-size:13px;color:var(--dim)}
 </style>
+  <section id="view-live" hidden>
+    <div class="bar"><h2 style="font-size:34px">Live games</h2><div class="seg"><span class="dim" id="liveStamp" style="font-size:13px"></span><button class="btn" data-act="livereload">Refresh</button></div></div>
+    <p class="dim" style="margin-bottom:12px;font-size:13px;max-width:65ch">Deadlock only shows its 200 top-rated matches in the in-game watch tab, so those are the games that can be seen live. Open one to see who is playing.</p>
+    <ol id="liveList"></ol><div id="liveMore"></div>
+  </section>
   <section id="view-leaderboard" hidden>
     <div class="bar"><h2 style="font-size:34px">Leaderboard</h2>
       <label class="dim">Region <select id="region"><option value="NAmerica">North America</option><option value="Europe">Europe</option><option value="Asia">Asia</option><option value="SAmerica">South America</option><option value="Oceania">Oceania</option></select></label></div>
@@ -223,6 +248,11 @@ const isWin=m=>m.match_result===m.player_team;
 const modeOf=m=>m.game_mode===4?'brawl':m.match_mode===4?'ranked':m.match_mode===1?'unranked':'other';
 const MODE={all:'All',ranked:'Ranked',unranked:'Unranked',brawl:'Street Brawl',other:'Other'};
 const steam64=id=>(BigInt(id)+S64).toString();
+const tm=t=>typeof t==='number'?t:/spect/i.test(String(t))?2:/1$/.test(String(t))?1:0;
+const rankCache=new Map();let liveData=null,liveAt=0,liveShown=30,sampleLiveCache=null;
+const liveTime=m=>fmtDur(Math.max(0,m.start_time>1e9?Date.now()/1000-m.start_time:m.duration_s||0));
+const liveMode=m=>typeof m.match_mode_parsed==='string'?m.match_mode_parsed.replace(/([a-z])([A-Z])/g,'$1 $2'):MODE[modeOf(m)];
+const teamOf=p=>typeof p.team==='number'?p.team:tm(p.team_parsed);
 
 /* ---------- API ---------- */
 async function api(path,params,tries=1){
@@ -258,6 +288,12 @@ async function resolveNames(ids){
   try{(await api('/v1/players/steam',{account_ids:need.join(',')})).forEach(p=>names.set(p.account_id,{name:p.personaname,avatar:p.avatarmedium||p.avatar}))}catch(e){}
 }
 
+async function resolveRanks(ids){
+  const need=[...new Set(ids)].filter(i=>i>0&&!rankCache.has(i));
+  if(!need.length||!live)return;
+  try{(await api('/v1/players/rank',{account_ids:need.join(',')})).forEach(r=>rankCache.set(r.account_id,r.badge))}catch(e){}
+}
+
 /* ---------- sample data, shown only when the live API can't be reached ---------- */
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function makeSample(){
@@ -272,6 +308,13 @@ function makeSample(){
   }
   return{id:0,sample:true,profile:{account_id:0,personaname:'Sample player',countrycode:'US'},matches,rank:{badge:matches.find(m=>m.ranked_display_badge)?.ranked_display_badge||82},
     mates:[['Sample duo',23,15],['Sample friend',14,6],['Sample stack',9,5]].map(([n,g,w],i)=>({mate_id:-1-i,name:n,matches_played:g,wins:w})),heroStats:new Map()};
+}
+function sampleLive(){
+  if(sampleLiveCache)return sampleLiveCache;
+  const r=rng(808),hs=[...heroes.keys()],now=Date.now()/1000;names.set(0,{name:'Sample player'});
+  return sampleLiveCache=Array.from({length:6},(_,k)=>{const pick=hs.slice().sort(()=>r()-.5).slice(0,12);
+    return{match_id:41300000+k,start_time:now-(300+r()*1800),match_mode:4,game_mode:1,spectators:Math.round(900*(1-k/7)*r()+20),match_score:3000-k*40,net_worth_team_0:Math.round(60000+r()*90000),net_worth_team_1:Math.round(60000+r()*90000),
+      players:pick.map((h,i)=>{const id=k===0&&i===0?0:-(1000+k*20+i);if(id)names.set(id,{name:'Sample '+(i<6?'amber ':'sapphire ')+(i%6+1)});return{account_id:id,hero_id:h,team:i<6?0:1}})}});
 }
 function sampleBoard(m){
   const r=rng(m.match_id),ids=[...heroes.keys()].filter(h=>h!==m.hero_id).sort(()=>r()-.5).slice(0,11),players=[];
@@ -308,10 +351,10 @@ async function loadPlayer(id,keep){
     heroStats:new Map((hs.status==='fulfilled'?hs.value:[]).map(h=>[h.hero_id,h]))};
   store.set('sl.last',id);
   const rec=store.get('sl.recent',[]).filter(x=>x.id!==id);rec.unshift({id,name:profile.personaname});store.set('sl.recent',rec.slice(0,6));
-  render();
+  render();checkLive(id,tok);
   if(mates.length){await resolveNames(mates.map(m=>m.mate_id));if(tok===loadTok)renderSide()}
 }
-function goSample(){live=false;sample=sample||makeSample();P=sample;st.id=null;if(!st.view)st.view='player';render()}
+function goSample(){live=false;sample=sample||makeSample();sample.live=sampleLive()[0];P=sample;st.id=null;if(!st.view)st.view='player';render()}
 const filtered=(byHero=true)=>P.matches.filter(m=>(st.mode==='all'||modeOf(m)===st.mode)&&(!byHero||!st.hero||m.hero_id===st.hero));
 
 function renderPlayer(){
@@ -327,9 +370,27 @@ function renderPlayer(){
     <div class="rank" style="--rc:${esc(rk.color)}"><div class="rimg"><span aria-hidden="true">${rk.tier?ROMAN[rk.sub]||rk.tier:'–'}</span>${rk.img?`<img src="${esc(rk.img)}" alt="" onerror="this.remove()">`:''}</div><div><span>Current rank</span><b>${esc(rk.name)}</b>${P.rank?'':'<span>No ranked games on record</span>'}</div></div>
     ${P.sample?'':`<button class="btn" data-act="load" data-id="${esc(P.id)}">Refresh</button>`}
   </div>
+  <div id="liveBox"></div>
   <div class="cols"><aside class="side" id="side"></aside><div id="hist"></div></div>`;
   $('hist').append($('tpl-matches').content.cloneNode(true));
-  renderSide();renderMatches();
+  renderLive();renderSide();renderMatches();
+}
+async function checkLive(id,tok){
+  let m=null;
+  try{const r=await api('/v1/matches/active',{account_ids:id});m=(r||[]).find(x=>(x.players||[]).some(p=>p.account_id===id))||null}catch(e){m='err'}
+  if(tok!==loadTok||!P||P.id!==id||P.sample)return;
+  P.live=m;renderLive();
+  if(m&&m!=='err'){const ids=m.players.map(p=>p.account_id);await Promise.all([resolveNames(ids),resolveRanks(ids)]);if(tok===loadTok)renderLive()}
+}
+function rosterHTML(m,meId){
+  const ps=(m.players||[]).map(p=>({...p,t:teamOf(p)}));
+  return`<div class="sides">${[0,1].map(t=>`<div class="side-t ${t?'s':''}"><h4><span>${t?'The Sapphire Flame':'The Amber Hand'}</span><span>${m['net_worth_team_'+t]!=null?fmtK(m['net_worth_team_'+t])+' souls':''}</span></h4><ul>${ps.filter(p=>p.t===t).map(p=>{const nm=names.get(p.account_id)?.name||(p.account_id?'Account '+p.account_id:'Anonymous'),b=rankCache.get(p.account_id);
+    return`<li class="${p.account_id===meId?'me':''}">${heroIcon(p.hero_id||0,'sm')}${live&&p.account_id>0?`<button class="nm" data-act="load" data-id="${p.account_id}">${esc(nm)}</button>`:`<span class="nm">${esc(nm)}</span>`}<small>${esc(heroName(p.hero_id||0))}${b?' · '+esc(rankOf(b).name):''}</small></li>`}).join('')}</ul></div>`).join('')}</div>`;
+}
+function renderLive(){
+  const el=$('liveBox');if(!el||!P||P.loading||P.error)return;const m=P.live;
+  if(m&&m!=='err'){el.className='panel live';el.innerHTML=`<div class="livehd"><h3><span class="dot"></span>Live now</h3><span>${esc(liveMode(m))} · ${liveTime(m)} played${m.spectators?' · '+fmtN(m.spectators)+' watching':''}</span>${P.sample?'':'<button class="more" style="margin:0 0 0 auto" data-act="livecheck">Refresh</button>'}</div>${rosterHTML(m,P.id)}`}
+  else{el.className='panel live off';el.innerHTML=`<span>${m===undefined?'Checking for a live game.':m==='err'?'Could not check for a live game just now.':"Not in a live game that can be seen. Deadlock only exposes its 200 top-rated matches, so most games in progress don't show up here."}</span>${m===undefined?'':'<button class="more" style="margin:0" data-act="livecheck">Check again</button>'}`}
 }
 function renderSide(){
   if(!P||!P.matches||!$('side'))return;
@@ -387,7 +448,7 @@ async function toggleMatch(btn){
     let b=cache.board[id];
     if(!b){
       if(P.sample)b=sampleBoard(m);
-      else{const d=await api(`/v1/matches/${id}/metadata`),mi=d.match_info||d,tm=t=>typeof t==='number'?t:/1$/.test(String(t))?1:0;
+      else{const d=await api(`/v1/matches/${id}/metadata`),mi=d.match_info||d;
         b={winner:tm(mi.winning_team),players:(mi.players||[]).map(p=>({account_id:p.account_id,hero_id:p.hero_id,team:tm(p.team),kills:p.kills,deaths:p.deaths,assists:p.assists,net_worth:p.net_worth,last_hits:p.last_hits,dmg:p.stats?.length?p.stats.at(-1).player_damage:null}))};
         await resolveNames(b.players.map(p=>p.account_id))}
       cache.board[id]=b;
@@ -398,6 +459,29 @@ async function toggleMatch(btn){
     box.dataset.done=1;
   }catch(e){box.innerHTML=`<p class="dim">${e.status===404?'The full scoreboard for this match is not available from the Deadlock API.':esc(whyFailed(e,'this scoreboard'))}</p>`}
 }
+
+/* ---------- live games ---------- */
+async function renderLiveList(force){
+  const el=$('liveList');
+  if(!liveData||force){
+    if(!live)liveData=sampleLive();
+    else{if(!liveData)el.innerHTML='<li class="panel empty">Finding live games.</li>';
+      try{liveData=(await api('/v1/matches/active')).sort((a,b)=>(b.match_score||0)-(a.match_score||0))}catch(e){if(!liveData){el.innerHTML=`<li class="panel empty">${esc(whyFailed(e,'live games'))}</li>`;return}}}
+    liveAt=Date.now();
+  }
+  if(st.view!=='live')return;
+  $('liveStamp').textContent='Updated '+new Date(liveAt).toLocaleTimeString();
+  el.innerHTML=liveData.slice(0,liveShown).map(m=>{const side=t=>(m.players||[]).filter(p=>teamOf(p)===t).map(p=>heroIcon(p.hero_id||0,'sm')).join('');
+    return`<li class="lm"><button class="lmrow" data-act="liveopen" data-id="${esc(m.match_id)}" aria-expanded="false"><span class="meta"><b>${liveTime(m)}</b><i>${esc(liveMode(m))}</i></span><span class="t0"><span class="icons">${side(0)}</span><i><span class="team"></span>${fmtK(m.net_worth_team_0||0)} souls</i></span><span class="vs dim">vs</span><span class="t1"><span class="icons">${side(1)}</span><i><span class="team s"></span>${fmtK(m.net_worth_team_1||0)} souls</i></span><span class="watch"><b>${fmtN(m.spectators||0)}</b><i>watching</i></span><span class="chev" aria-hidden="true">›</span></button><div class="detail" hidden></div></li>`}).join('')||'<li class="panel empty">No live games are listed right now.</li>';
+  $('liveMore').innerHTML=liveData.length>liveShown?`<button class="btn" data-act="livemore">Show 30 more (${liveData.length-liveShown} left)</button>`:'';
+}
+async function toggleLive(btn){
+  const box=btn.nextElementSibling,open=btn.getAttribute('aria-expanded')==='true';
+  btn.setAttribute('aria-expanded',!open);box.hidden=open;if(open)return;
+  const m=liveData.find(x=>String(x.match_id)===btn.dataset.id);if(!m)return;box.innerHTML=rosterHTML(m);
+  const ids=m.players.map(p=>p.account_id);await Promise.all([resolveNames(ids),resolveRanks(ids)]);box.innerHTML=rosterHTML(m);
+}
+setInterval(()=>{if(st.view==='live'&&live&&!document.hidden&&!document.querySelector('#liveList [aria-expanded=true]'))renderLiveList(true)},60000);
 
 /* ---------- leaderboard and hero table ---------- */
 async function renderLeaderboard(){
@@ -430,14 +514,15 @@ async function renderHeroes(){
 }
 
 /* ---------- shell ---------- */
+const VIEWS=['player','live','leaderboard','heroes'];
 function render(){
-  for(const v of['player','leaderboard','heroes'])$('view-'+v).hidden=st.view!==v;
+  for(const v of VIEWS)$('view-'+v).hidden=st.view!==v;
   document.querySelectorAll('.tabs a').forEach(a=>a.dataset.view===st.view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   const rec=live?store.get('sl.recent',[]):[];
   $('recent').hidden=!rec.length;$('recent').innerHTML='<span class="dim">Recent</span>'+rec.map(r=>`<button class="chip" data-act="load" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('');
   $('note').hidden=live;
   if(!live)$('note').innerHTML=`<span><b>This page can't reach deadlock-api.com, so everything below is made-up sample data.</b> Previews inside Claude block outside requests. On the live site, check your connection and try again.</span><button data-act="retry">Try live data again</button>`;
-  if(st.view==='player')renderPlayer();else if(st.view==='leaderboard')renderLeaderboard();else renderHeroes();
+  if(st.view==='player')renderPlayer();else if(st.view==='live')renderLiveList();else if(st.view==='leaderboard')renderLeaderboard();else renderHeroes();
   if(location.hash.slice(1)!==st.view)try{history.replaceState(null,'','#'+st.view)}catch(e){}
 }
 async function doSearch(q){
@@ -456,7 +541,7 @@ async function doSearch(q){
 }
 document.addEventListener('click',e=>{
   const tab=e.target.closest('a[data-view],a[href^="#"]');
-  if(tab&&['#player','#leaderboard','#heroes'].includes(tab.getAttribute('href'))){e.preventDefault();st.view=tab.getAttribute('href').slice(1);render();return}
+  if(tab&&VIEWS.includes((tab.getAttribute('href')||'').slice(1))){e.preventDefault();st.view=tab.getAttribute('href').slice(1);render();return}
   if(!e.target.closest('.search'))$('results').hidden=true;
   const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;
   switch(b.dataset.act){
@@ -467,20 +552,24 @@ document.addEventListener('click',e=>{
     case'hero':st.hero=st.hero===+id?0:+id;st.shown=20;renderSide();renderMatches();break;
     case'allheroes':st.allHeroes=!st.allHeroes;renderSide();break;
     case'sort':if(st.sort===id)st.dir=-st.dir;else{st.sort=id;st.dir=id==='name'?1:-1}renderHeroes();break;
-    case'retry':live=true;cache.lb={};cache.meta={};boot({st:{view:st.view}});break;
+    case'livecheck':if(P&&!P.sample){P.live=undefined;renderLive();checkLive(P.id,loadTok)}break;
+    case'liveopen':toggleLive(b);break;
+    case'livemore':liveShown+=30;renderLiveList();break;
+    case'livereload':renderLiveList(true);break;
+    case'retry':live=true;liveData=null;cache.lb={};cache.meta={};boot({st:{view:st.view}});break;
   }
 });
 $('searchForm').addEventListener('submit',e=>{e.preventDefault();doSearch($('q').value)});
 $('q').addEventListener('input',e=>{st.q=e.target.value;if(!e.target.value)$('results').hidden=true});
 $('region').addEventListener('change',e=>{st.region=e.target.value;renderLeaderboard()});
 $('minBadge').addEventListener('change',e=>{st.minBadge=+e.target.value;renderHeroes()});
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['player','leaderboard','heroes'].includes(v)&&v!==st.view){st.view=v;render()}});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==st.view){st.view=v;render()}});
 addEventListener('claude:export',e=>{if(P?.matches&&st.view==='player')e.detail.setRows('#matches',filtered().slice(0,500).map(m=>({Result:isWin(m)?'Win':'Loss',Mode:MODE[modeOf(m)],Hero:heroName(m.hero_id),'K / D / A':`${m.player_kills} / ${m.player_deaths} / ${m.player_assists}`,Souls:m.net_worth,'Last hits':m.last_hits,Length:fmtDur(m.match_duration_s),Played:new Date(m.start_time*1000).toISOString().slice(0,16).replace('T',' '),'Match ID':m.match_id})))});
 window.claude?.hot?.snapshot(()=>({st}));
 
 async function boot(saved){
   Object.assign(st,saved?.st||{});$('q').value=st.q||'';
-  const hv=location.hash.slice(1);if(!saved?.st?.view&&['player','leaderboard','heroes'].includes(hv))st.view=hv;
+  const hv=location.hash.slice(1);if(!saved?.st?.view&&VIEWS.includes(hv))st.view=hv;
   try{await loadAssets()}catch(e){if(e.kind==='network'){goSample();return}}
   const id=st.id??store.get('sl.last',null);
   if(id!=null){const v=st.view;await loadPlayer(id,!!saved?.st);if(v&&v!==st.view&&live){st.view=v;render()}}
