@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soul Ledger</title>
+<meta name="claude:search" content="Soul Ledger is a player stats lookup for the game Deadlock, in the style of op.gg. Search a player by Steam name or ID to see rank, recent form, match history with scoreboards, most played heroes and frequent teammates, plus a regional leaderboard and a hero win rate table. Dark night-ink page with condensed poster numerals, amber and sapphire team colors. Also called a Deadlock tracker or Deadlock stats site.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+/* Plan: one night-ink world (single theme by choice). Ledger layout: summary column left, match entries right. Poster numerals carry the page. */
+:root{color-scheme:dark;--ink:#0e1417;--panel:#161f24;--raise:#1e2a31;--line:#2c3b43;--text:#ebe4d2;--dim:#96a5a6;--amber:#e9a53f;--sapphire:#6aa5f2;--win:#56cfa8;--loss:#e36f5e;
+--display:"Big Shoulders Display","Big Shoulders","Arial Narrow","Roboto Condensed",Impact,sans-serif;--body:"Schibsted Grotesk","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ink);color:var(--text);font:400 15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3{font-family:var(--display);font-weight:800;text-transform:uppercase;letter-spacing:.02em;line-height:1;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+a{color:var(--amber)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:2px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+.dim{color:var(--dim)}.num{font-family:var(--display);font-weight:800;letter-spacing:.01em}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:3px double var(--line);background:linear-gradient(180deg,#131c21,var(--ink))}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding-top:18px;padding-bottom:16px}
+.mark{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.mark h1{font-size:34px;color:var(--text)}.mark h1 span{color:var(--amber)}
+.mark small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.search{position:relative;flex:1 1 320px;min-width:0}
+.search form{display:flex;border:1px solid var(--line);border-radius:6px;background:var(--panel);overflow:hidden}
+.search form:focus-within{border-color:var(--amber)}
+.search input{flex:1;min-width:0;background:none;border:0;padding:11px 14px;outline:0}
+.search input::placeholder{color:var(--dim)}
+.search button[type=submit]{padding:0 18px;background:var(--amber);color:#1a1205;font-weight:700}
+.results{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 6px);background:var(--raise);border:1px solid var(--line);border-radius:6px;box-shadow:0 14px 30px rgba(0,0,0,.45);max-height:360px;overflow:auto}
+.results li button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-bottom:1px solid var(--line)}
+.results li:last-child button{border-bottom:0}.results li button:hover{background:#26343c}
+.results p{padding:12px}
+.tabs{display:flex;gap:4px}
+.tabs a{padding:8px 12px;border-radius:4px;color:var(--dim);text-decoration:none;font-weight:500}
+.tabs a:hover{color:var(--text)}.tabs a[aria-current=page]{color:var(--ink);background:var(--text)}
+.recent{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0 0;font-size:13px}
+.chip{padding:3px 10px;border:1px solid var(--line);border-radius:99px;color:var(--text);background:var(--panel)}
+.chip:hover{border-color:var(--amber)}
+.note{margin-top:16px;padding:12px 16px;border-left:4px solid var(--amber);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.note button{color:var(--amber);font-weight:700;text-decoration:underline}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="mark"><h1>Soul <span>Ledger</span></h1><small>Deadlock player stats</small></div>
+    <div class="search">
+      <form id="searchForm" role="search" autocomplete="off">
+        <input id="q" type="search" aria-label="Find a player" placeholder="Steam name, ID or profile link">
+        <button type="submit">Look up</button>
+      </form>
+      <ul class="results" id="results" hidden></ul>
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#player" data-view="player">Player</a>
+      <a href="#leaderboard" data-view="leaderboard">Leaderboard</a>
+      <a href="#heroes" data-view="heroes">Heroes</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap">
+  <div class="recent" id="recent" hidden></div>
+  <div class="note panel" id="note" hidden></div>
+</div>
+
+<style>
+main.wrap{padding-top:20px;padding-bottom:48px}
+.profile{display:flex;flex-wrap:wrap;gap:16px 22px;align-items:center;padding:20px}
+.ava{width:84px;height:84px;border-radius:6px;background:var(--raise);border:1px solid var(--line);position:relative;overflow:hidden;flex:none;display:grid;place-items:center;font:800 40px var(--display);color:var(--dim)}
+.ava img,.hico img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.who{flex:1 1 240px;min-width:0}
+.who h2{font-size:clamp(34px,6vw,58px);overflow-wrap:anywhere}
+.who p{margin-top:6px;font-size:13px;color:var(--dim);display:flex;flex-wrap:wrap;gap:4px 14px}
+.tag{font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border:1px solid var(--amber);color:var(--amber);border-radius:3px;vertical-align:middle}
+.rank{display:flex;align-items:center;gap:12px}
+.rank .rimg{width:64px;height:64px;position:relative;flex:none;display:grid;place-items:center;border-radius:50%;border:2px solid var(--rc,var(--line));font:800 26px var(--display);color:var(--rc,var(--dim))}
+.rank .rimg img{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);object-fit:contain;background:var(--panel);border-radius:50%}
+.rank .rimg span{font-size:26px;color:inherit}
+.rank b{display:block;font:800 26px/1 var(--display);text-transform:uppercase}.rank span{font-size:12px;color:var(--dim)}
+.btn{padding:8px 14px;border:1px solid var(--line);border-radius:4px;background:var(--raise);font-weight:500}
+.btn:hover{border-color:var(--amber)}
+.cols{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+.side{display:grid;gap:20px;min-width:0}
+.card{padding:16px}
+.card h3{font-size:19px;color:var(--dim);margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h3 small{font:400 12px var(--body);text-transform:none;letter-spacing:0}
+.form{display:flex;gap:16px;align-items:center}
+.ring{width:92px;height:92px;flex:none;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9}
+.ring .arc{stroke:var(--win);stroke-linecap:butt;animation:draw .9s ease-out backwards}
+@keyframes draw{from{stroke-dasharray:0 999}}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:800 24px var(--display)}
+.form dl{margin:0;display:grid;gap:2px}.form dt{font-size:12px;color:var(--dim)}.form dd{margin:0 0 6px;font:800 24px/1 var(--display)}
+.strip{display:flex;gap:3px;margin-top:14px}
+.strip i{flex:1;height:18px;border-radius:2px;background:var(--loss);opacity:.85}.strip i.w{background:var(--win)}
+.strip+p{font-size:12px;color:var(--dim);margin-top:6px;display:flex;justify-content:space-between}
+.spark{width:100%;height:auto;display:block}
+.spark text{fill:var(--dim);font:11px var(--body)}
+.ht{width:100%;border-collapse:collapse}
+.ht th{font-weight:500;font-size:12px;color:var(--dim);text-align:right;padding:0 0 6px}
+.ht th:first-child,.ht td:first-child{text-align:left}
+.ht td{padding:6px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.ht td:first-child{white-space:normal}
+.ht button{display:flex;align-items:center;gap:8px;min-width:0}.ht button:hover{color:var(--amber)}
+.ht tr.on td{color:var(--amber)}
+.hico{width:34px;height:34px;flex:none;position:relative;display:inline-grid;place-items:center;border-radius:4px;overflow:hidden;background:hsl(var(--hue,200) 28% 26%);border:1px solid hsl(var(--hue,200) 30% 38%)}
+.hico b{font:800 14px var(--display);color:hsl(var(--hue,200) 45% 80%)}
+.hico.lg{width:52px;height:52px}.hico.lg b{font-size:20px}.hico.sm{width:24px;height:24px}.hico.sm b{font-size:10px}
+.wr{color:var(--win)}.wr.lo{color:var(--loss)}
+.more{margin-top:10px;color:var(--amber);font-size:13px;text-decoration:underline}
+.empty{padding:36px 20px;text-align:center;color:var(--dim)}.empty h2{font-size:30px;color:var(--text);margin-bottom:8px}
+</style>
+<main class="wrap">
+  <section id="view-player"></section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h3{font-size:24px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg button{padding:5px 12px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--text);color:var(--ink);border-color:var(--text);font-weight:700}
+select{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.m{border:1px solid var(--line);border-left:5px solid var(--loss);border-radius:6px;background:var(--panel);margin-bottom:8px;animation:in .35s ease-out backwards;animation-delay:calc(var(--i,0)*28ms)}
+.m.win{border-left-color:var(--win)}
+@keyframes in{from{transform:translateY(8px);opacity:.3}}
+.mrow{display:grid;grid-template-columns:78px minmax(120px,1.5fr) 1fr 1fr 1fr 74px 14px;gap:12px;align-items:center;width:100%;padding:10px 12px}
+.mrow:hover{background:var(--raise)}
+.mrow>span{min-width:0}.mrow b{display:block;font:800 21px/1.05 var(--display)}.mrow i{display:block;font-style:normal;font-size:12px;color:var(--dim)}
+.res b{font-size:30px;text-transform:uppercase;color:var(--loss)}.win .res b{color:var(--win)}
+.hero{display:flex;align-items:center;gap:10px}.hero b{font-size:20px;text-transform:uppercase;overflow-wrap:anywhere}
+.team{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-right:5px}.team.s{background:var(--sapphire)}
+.chev{color:var(--dim);transition:transform .2s}.mrow[aria-expanded=true] .chev{transform:rotate(90deg)}
+.detail{border-top:1px solid var(--line);padding:12px;overflow-x:auto}
+.sb{width:100%;min-width:520px;border-collapse:collapse;margin-bottom:12px}
+.sb caption{text-align:left;font:800 17px var(--display);text-transform:uppercase;padding-bottom:4px;color:var(--amber)}
+.sb.s caption{color:var(--sapphire)}
+.sb th{font-size:11px;font-weight:500;color:var(--dim);text-align:right;padding:2px 6px}
+.sb td{padding:4px 6px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.sb th:first-child,.sb td:first-child{text-align:left;width:46%}
+.sb td:first-child button{display:flex;align-items:center;gap:8px}.sb td:first-child button:hover{color:var(--amber)}
+.sb tr.me td{background:rgba(233,165,63,.1)}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:620px){.mrow{grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 14px;row-gap:8px}.mrow .res{grid-area:1/1}.mrow .hero{grid-area:1/2/2/4}.mrow .chev{grid-area:1/4}.mrow .when{grid-area:2/1}.mrow .kda{grid-area:2/2}.mrow .souls{grid-area:2/3}.mrow .cs{display:none}.mrow .when b{font-size:17px}.mark small{display:none}}
+</style>
+  <template id="tpl-matches"><div class="bar"><h3>Match history</h3><div class="seg" id="filters"></div></div><ol id="matches"></ol><div id="moreBox"></div></template>
+
+<style>
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{font-size:12px;font-weight:500;color:var(--dim);text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl th button{font-weight:inherit}.tbl th button:hover,.tbl th[aria-sort] button{color:var(--text);text-decoration:underline}
+.tbl td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl tr:last-child td{border-bottom:0}
+.tbl th:nth-child(-n+2),.tbl td:nth-child(-n+2){text-align:left}
+.tbl td.n{font:800 20px var(--display);color:var(--dim);width:56px}
+.tbl .name{display:flex;align-items:center;gap:10px;font-weight:500}.tbl button.name:hover{color:var(--amber)}
+.tops{display:inline-flex;gap:4px;vertical-align:middle}
+.meter{display:inline-block;width:90px;height:8px;background:var(--raise);border-radius:2px;vertical-align:middle;margin-right:8px;position:relative;overflow:hidden}
+.meter::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--dim)}
+.meter i{position:absolute;top:0;bottom:0;background:var(--win)}.meter i.lo{background:var(--loss)}
+.scroll{overflow-x:auto}
+footer{border-top:3px double var(--line);padding:18px 0 32px;font-size:13px;color:var(--dim)}
+</style>
+  <section id="view-leaderboard" hidden>
+    <div class="bar"><h2 style="font-size:34px">Leaderboard</h2>
+      <label class="dim">Region <select id="region"><option value="NAmerica">North America</option><option value="Europe">Europe</option><option value="Asia">Asia</option><option value="SAmerica">South America</option><option value="Oceania">Oceania</option></select></label></div>
+    <div class="panel scroll" id="lb"></div>
+  </section>
+  <section id="view-heroes" hidden>
+    <div class="bar"><h2 style="font-size:34px">Hero win rates</h2>
+      <label class="dim">Lobby rank <select id="minBadge"><option value="0">All ranks</option><option value="71">Archon and up</option><option value="81">Oracle and up</option><option value="91">Phantom and up</option><option value="101">Ascendant and up</option><option value="111">Eternus</option></select></label></div>
+    <div class="panel scroll" id="meta"></div>
+  </section>
+</main>
+<footer><div class="wrap">Match data comes from <a href="https://deadlock-api.com">deadlock-api.com</a>, a free community project. Soul Ledger is not affiliated with Valve. Deadlock is a trademark of Valve Corporation.</div></footer>
+
+<script>
+'use strict';
+const API='https://api.deadlock-api.com', S64=76561197960265728n;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const st={view:'',id:null,mode:'all',hero:0,shown:20,allHeroes:false,region:'NAmerica',minBadge:0,sort:'wr',dir:-1,q:''};
+let live=true,P=null,loadTok=0,sample=null;
+const heroes=new Map(),ranks=new Map(),names=new Map(),cache={lb:{},meta:{},board:{}};
+
+/* Names used until the live hero list loads, and for the sample player. */
+const HERO_FALLBACK={1:'Infernus',2:'Seven',3:'Vindicta',4:'Lady Geist',6:'Abrams',7:'Wraith',8:'McGinnis',10:'Paradox',11:'Dynamo',12:'Kelvin',13:'Haze',14:'Holliday',15:'Bebop',16:'Calico',17:'Grey Talon',18:'Mo & Krill',19:'Shiv',20:'Ivy',25:'Warden',27:'Yamato',31:'Lash',35:'Viscous',50:'Pocket',52:'Mirage',58:'Vyper',60:'Sinclair'};
+const RANK_FALLBACK=[['Obscurus','#8c8c8c'],['Initiate','#b08d6e'],['Seeker','#c9a36a'],['Alchemist','#7fb2d9'],['Arcanist','#6fcf97'],['Ritualist','#d98c5f'],['Emissary','#e06c75'],['Archon','#b58be6'],['Oracle','#e0b84f'],['Phantom','#9aa7e8'],['Ascendant','#f0c36b'],['Eternus','#63dbc0']];
+for(const[id,name] of Object.entries(HERO_FALLBACK))heroes.set(+id,{name,img:''});
+RANK_FALLBACK.forEach(([name,color],tier)=>ranks.set(tier,{name,color,images:{}}));
+
+/* ---------- formatting ---------- */
+const fmtK=n=>n>=1000?(n/1000).toFixed(n>=100000?0:1)+'k':String(Math.round(n||0));
+const fmtN=n=>Math.round(n||0).toLocaleString('en-US');
+const fmtDur=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const kdaOf=(k,d,a)=>((k+a)/Math.max(1,d)).toFixed(2);
+function ago(ts){const s=Date.now()/1000-ts;if(s<3600)return Math.max(1,Math.round(s/60))+'m ago';if(s<86400)return Math.round(s/3600)+'h ago';if(s<86400*30)return Math.round(s/86400)+'d ago';return new Date(ts*1000).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}
+const ROMAN=['','I','II','III','IV','V','VI'];
+function rankOf(badge){badge=+badge||0;const tier=Math.floor(badge/10),sub=badge%10,r=ranks.get(tier)||ranks.get(0);return{tier,sub,name:tier?r.name+(sub?' '+ROMAN[sub]||'':''):'Unranked',color:r.color||'#8c8c8c',img:tier?(r.images['subrank'+sub+'_webp']||r.images['small_subrank'+sub+'_webp']||r.images['subrank'+sub]||r.images.small_webp||r.images.small||r.images.large_webp||r.images.large||''):''}}
+const rankStep=b=>{const t=Math.floor(b/10),s=b%10;return t?(t-1)*6+Math.min(6,Math.max(1,s)):0};
+const heroName=id=>heroes.get(id)?.name||'Hero '+id;
+function heroIcon(id,cls=''){const h=heroes.get(id),n=heroName(id);const ini=(n.replace(/[^A-Za-z ]/g,'').split(' ').filter(Boolean).map(w=>w[0]).slice(0,2).join('')||'?').toUpperCase();
+  return `<span class="hico ${cls}" style="--hue:${id*47%360}" title="${esc(n)}"><b aria-hidden="true">${ini}</b>${h&&h.img?`<img src="${esc(h.img)}" alt="" loading="lazy" onerror="this.remove()">`:''}</span>`}
+const isWin=m=>m.match_result===m.player_team;
+const modeOf=m=>m.game_mode===4?'brawl':m.match_mode===4?'ranked':m.match_mode===1?'unranked':'other';
+const MODE={all:'All',ranked:'Ranked',unranked:'Unranked',brawl:'Street Brawl',other:'Other'};
+const steam64=id=>(BigInt(id)+S64).toString();
+
+/* ---------- API ---------- */
+async function api(path,params,tries=1){
+  const u=new URL(API+path);
+  for(const[k,v] of Object.entries(params||{}))if(v!=null&&v!=='')u.searchParams.set(k,v);
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);let r;
+  try{r=await fetch(u,{signal:ctl.signal})}catch(e){throw Object.assign(new Error('unreachable'),{kind:'network'})}finally{clearTimeout(t)}
+  if((r.status===429||r.status===503)&&tries>0){await sleep(Math.min(4,+r.headers.get('retry-after')||1.2)*1000);return api(path,params,tries-1)}
+  if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{kind:'http',status:r.status});
+  return r.json();
+}
+function whyFailed(e,what){
+  if(e.kind==='network')return `Couldn't reach deadlock-api.com to load ${what}. Check your connection and try again.`;
+  if(e.status===404)return `The Deadlock API has no ${what} for this request.`;
+  if(e.status===429)return `The Deadlock API is rate limiting requests right now. Wait a few seconds and try again.`;
+  return `The Deadlock API returned an error (${e.status}) while loading ${what}. Try again in a moment.`;
+}
+async function loadAssets(){
+  const c=store.get('sl.assets');
+  let list=c&&Date.now()-c.t<864e5?c:null;
+  if(!list){
+    const[h,r]=await Promise.all([api('/v1/assets/heroes',{only_active:true}),api('/v1/assets/ranks').catch(()=>[])]);
+    list={t:Date.now(),h:h.map(x=>({id:x.id,name:x.name,img:x.images?.icon_image_small_webp||x.images?.icon_image_small||x.images?.icon_hero_card_webp||x.images?.icon_hero_card||x.images?.minimap_image_webp||''})),
+      r:r.map(x=>({tier:x.tier,name:x.name,color:x.color,images:x.images||{}}))};
+    store.set('sl.assets',list);
+  }
+  list.h.forEach(x=>heroes.set(x.id,{name:x.name,img:x.img,active:true}));
+  list.r.forEach(x=>ranks.set(x.tier,{name:x.name,color:x.color||ranks.get(x.tier)?.color,images:x.images||{}}));
+}
+async function resolveNames(ids){
+  const need=[...new Set(ids)].filter(i=>i&&!names.has(i));
+  if(!need.length||!live)return;
+  try{(await api('/v1/players/steam',{account_ids:need.join(',')})).forEach(p=>names.set(p.account_id,{name:p.personaname,avatar:p.avatarmedium||p.avatar}))}catch(e){}
+}
+
+/* ---------- sample data, shown only when the live API can't be reached ---------- */
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeSample(){
+  const r=rng(1947),pool=[13,13,13,13,7,7,7,52,52,31,31,27,2,15],now=Math.floor(Date.now()/1000);
+  let t=now-5400,badge=82;const matches=[];
+  for(let i=0;i<64;i++){
+    const hero=pool[Math.floor(r()*pool.length)],team=r()<.5?0:1,win=r()<(hero===13?.61:.5),dur=Math.round(1400+r()*1300),ranked=r()<.7;
+    const k=Math.round((win?9:5)+r()*9),d=Math.round((win?3:6)+r()*6),a=Math.round(4+r()*13),nw=Math.round(dur/60*(820+r()*520));
+    matches.push({account_id:0,match_id:41200000-i*37-Math.floor(r()*30),hero_id:hero,hero_level:Math.min(36,Math.round(nw/1300)),start_time:t,game_mode:1,match_mode:ranked?4:1,player_team:team,player_kills:k,player_deaths:d,player_assists:a,denies:Math.round(r()*22),last_hits:Math.round(dur/60*(4.5+r()*3)),net_worth:nw,match_duration_s:dur,match_result:win?team:1-team,ranked_display_badge:ranked?badge:null});
+    if(ranked&&r()<.22){const s=rankStep(badge)+(win?-1:1);badge=Math.floor((s-1)/6+1)*10+((s-1)%6+1)}
+    t-=Math.round(2400+r()*(i%5===4?160000:9000));
+  }
+  return{id:0,sample:true,profile:{account_id:0,personaname:'Sample player',countrycode:'US'},matches,rank:{badge:matches.find(m=>m.ranked_display_badge)?.ranked_display_badge||82},
+    mates:[['Sample duo',23,15],['Sample friend',14,6],['Sample stack',9,5]].map(([n,g,w],i)=>({mate_id:-1-i,name:n,matches_played:g,wins:w})),heroStats:new Map()};
+}
+function sampleBoard(m){
+  const r=rng(m.match_id),ids=[...heroes.keys()].filter(h=>h!==m.hero_id).sort(()=>r()-.5).slice(0,11),players=[];
+  for(let i=0;i<12;i++){const me=i===0,team=me?m.player_team:(i<6?m.player_team:1-m.player_team),w=team===m.match_result;
+    players.push(me?{account_id:0,hero_id:m.hero_id,team,kills:m.player_kills,deaths:m.player_deaths,assists:m.player_assists,net_worth:m.net_worth,last_hits:m.last_hits,dmg:Math.round(m.net_worth*(.7+r()*.5))}
+      :{account_id:-100-i,hero_id:ids[i-1],team,kills:Math.round((w?8:5)+r()*8),deaths:Math.round((w?3:6)+r()*6),assists:Math.round(4+r()*12),net_worth:Math.round(m.net_worth*(.75+r()*.5)),last_hits:Math.round(m.last_hits*(.6+r()*.7)),dmg:Math.round(m.net_worth*(.5+r()*.8))});
+    if(!me)names.set(-100-i,{name:'Sample '+(i<6?'ally ':'enemy ')+(i<6?i:i-5)});
+  }
+  return{players,winner:m.match_result};
+}
+
+/* ---------- player ---------- */
+function parseQuery(q){q=q.trim();let m;
+  if(m=q.match(/steamcommunity\.com\/profiles\/(\d{17})/i))return{id:Number(BigInt(m[1])-S64)};
+  if(m=q.match(/steamcommunity\.com\/id\/([^\/?#]+)/i))return{name:decodeURIComponent(m[1])};
+  if(m=q.match(/^\[?U:1:(\d+)\]?$/i))return{id:+m[1]};
+  if(/^7656\d{13}$/.test(q))return{id:Number(BigInt(q)-S64)};
+  if(/^\d{1,10}$/.test(q))return{id:+q};
+  return{name:q}}
+async function loadPlayer(id,keep){
+  const tok=++loadTok;
+  Object.assign(st,{id,view:'player'},keep?{}:{mode:'all',hero:0,shown:20,allHeroes:false});
+  P={id,loading:true};render();
+  const[mh,pr,hs,rk,mt]=await Promise.allSettled([api(`/v1/players/${id}/match-history`),api('/v1/players/steam',{account_ids:id}),api('/v1/players/hero-stats',{account_ids:id}),api(`/v1/players/${id}/rank`),api(`/v1/players/${id}/mate-stats`,{min_matches_played:2})]);
+  if(tok!==loadTok)return;
+  if(mh.status==='rejected'){
+    if(mh.reason.kind==='network'&&pr.status==='rejected'){goSample();return}
+    P={id,error:mh.reason.status===404?'No Deadlock matches are on record for this account. The profile may be private, or the ID may be wrong.':whyFailed(mh.reason,'this match history')};render();return;
+  }
+  const profile=pr.status==='fulfilled'&&pr.value[0]||{account_id:id,personaname:'Account '+id};
+  names.set(id,{name:profile.personaname,avatar:profile.avatarmedium});
+  const mates=(mt.status==='fulfilled'?mt.value:[]).sort((a,b)=>b.matches_played-a.matches_played).slice(0,5);
+  P={id,profile,matches:(mh.value||[]).sort((a,b)=>b.start_time-a.start_time),rank:rk.status==='fulfilled'?rk.value:null,mates,
+    heroStats:new Map((hs.status==='fulfilled'?hs.value:[]).map(h=>[h.hero_id,h]))};
+  store.set('sl.last',id);
+  const rec=store.get('sl.recent',[]).filter(x=>x.id!==id);rec.unshift({id,name:profile.personaname});store.set('sl.recent',rec.slice(0,6));
+  render();
+  if(mates.length){await resolveNames(mates.map(m=>m.mate_id));if(tok===loadTok)renderSide()}
+}
+function goSample(){live=false;sample=sample||makeSample();P=sample;st.id=null;if(!st.view)st.view='player';render()}
+const filtered=(byHero=true)=>P.matches.filter(m=>(st.mode==='all'||modeOf(m)===st.mode)&&(!byHero||!st.hero||m.hero_id===st.hero));
+
+function renderPlayer(){
+  const el=$('view-player');
+  if(!P){el.innerHTML=`<div class="panel empty"><h2>Whose ledger?</h2><p>Search a Steam name, SteamID64 or profile link above. You can also pick someone from the <a href="#leaderboard">leaderboard</a>.</p></div>`;return}
+  if(P.loading){el.innerHTML=`<div class="panel empty"><h2>Pulling the ledger</h2><p>Loading match history for account ${esc(P.id)}.</p></div>`;return}
+  if(P.error){el.innerHTML=`<div class="panel empty"><h2>Nothing on file</h2><p>${esc(P.error)}</p><p style="margin-top:14px"><button class="btn" data-act="load" data-id="${esc(P.id)}">Try again</button></p></div>`;return}
+  const p=P.profile,rk=rankOf(P.rank?.badge),last=P.matches[0];
+  el.innerHTML=`<div class="panel profile">
+    <div class="ava"><span aria-hidden="true">${esc((p.personaname||'?')[0].toUpperCase())}</span>${p.avatarfull||p.avatarmedium?`<img src="${esc(p.avatarfull||p.avatarmedium)}" alt="" onerror="this.remove()">`:''}</div>
+    <div class="who"><h2>${esc(p.personaname)} ${P.sample?'<span class="tag">Sample</span>':''}</h2>
+      <p>${P.sample?'<span>Made-up player for preview</span>':`<span>Account ${esc(P.id)}</span><a href="https://steamcommunity.com/profiles/${steam64(P.id)}" target="_blank" rel="noopener">Steam profile</a>`}${p.countrycode?`<span>${esc(p.countrycode)}</span>`:''}<span>${fmtN(P.matches.length)} matches on record</span>${last?`<span>Last played ${ago(last.start_time)}</span>`:''}</p></div>
+    <div class="rank" style="--rc:${esc(rk.color)}"><div class="rimg"><span aria-hidden="true">${rk.tier?ROMAN[rk.sub]||rk.tier:'–'}</span>${rk.img?`<img src="${esc(rk.img)}" alt="" onerror="this.remove()">`:''}</div><div><span>Current rank</span><b>${esc(rk.name)}</b>${P.rank?'':'<span>No ranked games on record</span>'}</div></div>
+    ${P.sample?'':`<button class="btn" data-act="load" data-id="${esc(P.id)}">Refresh</button>`}
+  </div>
+  <div class="cols"><aside class="side" id="side"></aside><div id="hist"></div></div>`;
+  $('hist').append($('tpl-matches').content.cloneNode(true));
+  renderSide();renderMatches();
+}
+function renderSide(){
+  if(!P||!P.matches||!$('side'))return;
+  const F=filtered(),L=F.slice(0,20),w=L.filter(isWin).length,sum=(a,f)=>a.reduce((s,m)=>s+(f(m)||0),0);
+  const K=sum(L,m=>m.player_kills),D=sum(L,m=>m.player_deaths),A=sum(L,m=>m.player_assists),n=L.length||1;
+  const spm=sum(L,m=>m.net_worth)/Math.max(1,sum(L,m=>m.match_duration_s)/60),allW=F.filter(isWin).length,C=2*Math.PI*38,wr=pct(w,L.length);
+  let h=`<div class="panel card"><h3>Recent form <small>last ${L.length} ${st.hero?esc(heroName(st.hero))+' ':''}${st.mode==='all'?'':MODE[st.mode].toLowerCase()+' '}games</small></h3>`;
+  if(!L.length)h+=`<p class="dim">No matches fit these filters.</p></div>`;
+  else h+=`<div class="form"><div class="ring" role="img" aria-label="${wr}% win rate"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" stroke="var(--loss)" opacity=".8"/><circle class="arc" cx="46" cy="46" r="38" stroke-dasharray="${(C*w/L.length).toFixed(1)} ${C.toFixed(1)}"/></svg><b>${wr}%</b></div>
+    <dl><dt>Record</dt><dd>${w}W ${L.length-w}L</dd><dt>Average K / D / A</dt><dd>${(K/n).toFixed(1)} / ${(D/n).toFixed(1)} / ${(A/n).toFixed(1)} <span class="dim" style="font-size:16px">${kdaOf(K,D,A)}</span></dd><dt>Souls per minute</dt><dd>${fmtN(spm)}</dd></dl></div>
+    <div class="strip" aria-hidden="true">${L.slice().reverse().map(m=>`<i class="${isWin(m)?'w':''}"></i>`).join('')}</div><p><span>Oldest</span><span>Newest</span></p>
+    <p class="dim" style="font-size:13px;margin-top:10px">All ${fmtN(F.length)} games on record: ${allW}W ${F.length-allW}L, ${pct(allW,F.length)}% win rate.</p></div>`;
+  h+=rankChart();
+  /* heroes */
+  const by=new Map();for(const m of filtered(false)){const o=by.get(m.hero_id)||{id:m.hero_id,g:0,w:0,k:0,d:0,a:0,nw:0,t:0};o.g++;o.w+=isWin(m)?1:0;o.k+=m.player_kills;o.d+=m.player_deaths;o.a+=m.player_assists;o.nw+=m.net_worth;o.t+=m.match_duration_s;by.set(m.hero_id,o)}
+  const rows=[...by.values()].sort((a,b)=>b.g-a.g),show=st.allHeroes?rows:rows.slice(0,7);
+  if(rows.length)h+=`<div class="panel card"><h3>Heroes <small>select one to filter</small></h3><table class="ht"><thead><tr><th>Hero</th><th>Games</th><th>Win</th><th>KDA</th><th>Souls/min</th></tr></thead><tbody>${show.map(o=>{const r=pct(o.w,o.g);
+    return`<tr class="${st.hero===o.id?'on':''}"><td><button data-act="hero" data-id="${o.id}" aria-pressed="${st.hero===o.id}">${heroIcon(o.id)}<span>${esc(heroName(o.id))}</span></button></td><td>${o.g}</td><td class="wr ${r<50?'lo':''}">${r}%</td><td>${kdaOf(o.k,o.d,o.a)}</td><td>${fmtN(o.nw/Math.max(1,o.t/60))}</td></tr>`}).join('')}</tbody></table>
+    ${rows.length>7?`<button class="more" data-act="allheroes">${st.allHeroes?'Show top 7':'Show all '+rows.length+' heroes'}</button>`:''}</div>`;
+  if(P.mates?.length)h+=`<div class="panel card"><h3>Plays with <small>most games on the same team</small></h3><table class="ht"><thead><tr><th>Player</th><th>Games</th><th>Win</th></tr></thead><tbody>${P.mates.map(m=>{const r=pct(m.wins,m.matches_played),nm=m.name||names.get(m.mate_id)?.name||'Account '+m.mate_id;
+    return`<tr><td>${P.sample?esc(nm):`<button data-act="load" data-id="${m.mate_id}">${esc(nm)}</button>`}</td><td>${m.matches_played}</td><td class="wr ${r<50?'lo':''}">${r}%</td></tr>`}).join('')}</tbody></table></div>`;
+  $('side').innerHTML=h;
+}
+function rankChart(){
+  const pts=P.matches.filter(m=>m.ranked_display_badge>10).slice(0,30).reverse();
+  if(pts.length<4)return'';
+  const v=pts.map(m=>rankStep(m.ranked_display_badge)),lo=Math.min(...v),hi=Math.max(...v),span=Math.max(1,hi-lo),W=298,H=96,px=6,top=10,bot=24;
+  const x=i=>px+i*(W-2*px)/(v.length-1),y=s=>top+(hi-s)/span*(H-top-bot),line=v.map((s,i)=>`${x(i).toFixed(1)},${y(s).toFixed(1)}`).join(' ');
+  const first=rankOf(pts[0].ranked_display_badge).name,lastN=rankOf(pts.at(-1).ranked_display_badge).name;
+  return`<div class="panel card"><h3>Rank trend <small>last ${pts.length} ranked games</small></h3><svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Rank went from ${esc(first)} to ${esc(lastN)}">
+    ${[0,.5,1].map(f=>`<line x1="${px}" x2="${W-px}" y1="${top+f*(H-top-bot)}" y2="${top+f*(H-top-bot)}" stroke="var(--line)" stroke-dasharray="2 4"/>`).join('')}
+    <polygon points="${px},${H-bot} ${line} ${W-px},${H-bot}" fill="var(--amber)" opacity=".14"/><polyline points="${line}" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(v.length-1)}" cy="${y(v.at(-1))}" r="4" fill="var(--amber)"/><text x="${px}" y="${H-6}">${esc(first)}</text><text x="${W-px}" y="${H-6}" text-anchor="end">${esc(lastN)}</text></svg></div>`;
+}
+function renderMatches(){
+  if(!$('matches'))return;
+  const modes=['all',...['ranked','unranked','brawl','other'].filter(k=>P.matches.some(m=>modeOf(m)===k))],F=filtered();
+  $('filters').innerHTML=(modes.length>2?modes.map(k=>`<button data-act="mode" data-id="${k}" aria-pressed="${st.mode===k}">${MODE[k]}</button>`).join(''):'')+(st.hero?`<button data-act="hero" data-id="${st.hero}" aria-pressed="true">${esc(heroName(st.hero))} ×</button>`:'');
+  $('matches').innerHTML=F.slice(0,st.shown).map((m,i)=>{const w=isWin(m),mins=Math.max(1,m.match_duration_s/60),rb=m.ranked_display_badge>10?rankOf(m.ranked_display_badge).name:'';
+    return`<li class="m ${w?'win':''}" style="--i:${Math.min(i,12)}"><button class="mrow" data-act="open" data-id="${m.match_id}" aria-expanded="false">
+      <span class="res"><b>${w?'Win':'Loss'}</b><i>${MODE[modeOf(m)]}</i></span>
+      <span class="hero">${heroIcon(m.hero_id,'lg')}<span><b>${esc(heroName(m.hero_id))}</b><i><span class="team ${m.player_team?'s':''}"></span>${m.player_team?'Sapphire Flame':'Amber Hand'}${rb?' · '+esc(rb):''}</i></span></span>
+      <span class="kda"><b>${m.player_kills} / ${m.player_deaths} / ${m.player_assists}</b><i>${kdaOf(m.player_kills,m.player_deaths,m.player_assists)} KDA</i></span>
+      <span class="souls"><b>${fmtK(m.net_worth)}</b><i>${fmtN(m.net_worth/mins)} souls/min</i></span>
+      <span class="cs"><b>${m.last_hits??0}</b><i>last hits · ${m.denies??0} denies</i></span>
+      <span class="when"><b>${fmtDur(m.match_duration_s)}</b><i>${ago(m.start_time)}</i></span>
+      <span class="chev" aria-hidden="true">›</span></button><div class="detail" hidden></div></li>`}).join('')||`<li class="panel empty">No matches fit these filters.</li>`;
+  $('moreBox').innerHTML=F.length>st.shown?`<button class="btn" data-act="more">Show 20 more (${fmtN(F.length-st.shown)} left)</button>`:'';
+}
+async function toggleMatch(btn){
+  const box=btn.nextElementSibling,open=btn.getAttribute('aria-expanded')==='true';
+  btn.setAttribute('aria-expanded',!open);box.hidden=open;if(open||box.dataset.done)return;
+  const id=+btn.dataset.id,m=P.matches.find(x=>x.match_id===id);box.innerHTML='<p class="dim">Loading scoreboard.</p>';
+  try{
+    let b=cache.board[id];
+    if(!b){
+      if(P.sample)b=sampleBoard(m);
+      else{const d=await api(`/v1/matches/${id}/metadata`),mi=d.match_info||d,tm=t=>typeof t==='number'?t:/1$/.test(String(t))?1:0;
+        b={winner:tm(mi.winning_team),players:(mi.players||[]).map(p=>({account_id:p.account_id,hero_id:p.hero_id,team:tm(p.team),kills:p.kills,deaths:p.deaths,assists:p.assists,net_worth:p.net_worth,last_hits:p.last_hits,dmg:p.stats?.length?p.stats.at(-1).player_damage:null}))};
+        await resolveNames(b.players.map(p=>p.account_id))}
+      cache.board[id]=b;
+    }
+    if(!b.players.length)throw Object.assign(new Error('empty'),{status:404});
+    box.innerHTML=[0,1].map(t=>`<table class="sb ${t?'s':''}"><caption>${t?'The Sapphire Flame':'The Amber Hand'} ${b.winner===t?'· Victory':'· Defeat'}</caption><thead><tr><th>Player</th><th>K / D / A</th><th>Souls</th><th>Damage</th><th>Last hits</th></tr></thead><tbody>${b.players.filter(p=>p.team===t).sort((a,c)=>c.net_worth-a.net_worth).map(p=>{const nm=p.account_id===P.id?P.profile.personaname:names.get(p.account_id)?.name||(p.account_id?'Account '+p.account_id:'Anonymous');
+      return`<tr class="${p.account_id===P.id?'me':''}"><td>${P.sample||!p.account_id?`<span style="display:flex;align-items:center;gap:8px">${heroIcon(p.hero_id,'sm')}${esc(nm)}</span>`:`<button data-act="load" data-id="${p.account_id}">${heroIcon(p.hero_id,'sm')}<span>${esc(nm)}</span></button>`}</td><td>${p.kills} / ${p.deaths} / ${p.assists}</td><td>${fmtK(p.net_worth)}</td><td>${p.dmg==null?'–':fmtK(p.dmg)}</td><td>${p.last_hits??'–'}</td></tr>`}).join('')}</tbody></table>`).join('');
+    box.dataset.done=1;
+  }catch(e){box.innerHTML=`<p class="dim">${e.status===404?'The full scoreboard for this match is not available from the Deadlock API.':esc(whyFailed(e,'this scoreboard'))}</p>`}
+}
+
+/* ---------- leaderboard and hero table ---------- */
+async function renderLeaderboard(){
+  const el=$('lb'),reg=st.region;$('region').value=reg;
+  let d=cache.lb[reg];
+  if(!d){
+    if(!live){const r=rng(reg.length*31),hs=[...heroes.keys()];d=Array.from({length:25},(_,i)=>({rank:i+1,account_name:'Sample name '+(i+1),top_hero_ids:[0,1,2].map(()=>hs[Math.floor(r()*hs.length)]),possible_account_ids:[]}))}
+    else{el.innerHTML='<p class="empty">Loading the ladder.</p>';try{d=(await api(`/v1/leaderboard/${reg}`)).entries||[]}catch(e){el.innerHTML=`<p class="empty">${esc(whyFailed(e,'this leaderboard'))}</p>`;return}}
+    cache.lb[reg]=d;if(st.region!==reg)return;
+  }
+  el.innerHTML=`<table class="tbl"><thead><tr><th>#</th><th>Player</th><th>Most played</th></tr></thead><tbody>${d.slice(0,200).map((e,i)=>{const id=e.possible_account_ids?.[0],nm=`<span>${esc(e.account_name||'Unknown')}</span>`;
+    return`<tr><td class="n">${e.rank??i+1}</td><td>${id&&live?`<button class="name" data-act="load" data-id="${id}">${nm}</button>`:`<span class="name">${nm}</span>`}</td><td><span class="tops">${(e.top_hero_ids||[]).slice(0,3).map(h=>heroIcon(h,'sm')).join('')}</span></td></tr>`}).join('')}</tbody></table>`;
+}
+const META_COLS=[['name','Hero'],['wr','Win rate'],['pick','Pick rate'],['kda','KDA'],['souls','Avg souls'],['matches','Matches']];
+async function renderHeroes(){
+  const el=$('meta'),mb=st.minBadge;$('minBadge').value=mb;
+  let d=cache.meta[mb];
+  if(!d){
+    let raw;
+    if(!live){const r=rng(77+mb);raw=[...heroes.keys()].map(id=>{const n=Math.round(4000+r()*30000),w=Math.round(n*(.45+r()*.1));return{hero_id:id,wins:w,losses:n-w,matches:n,total_kills:n*7,total_deaths:n*6,total_assists:Math.round(n*(8+r()*4)),total_net_worth:n*Math.round(32000+r()*8000)}})}
+    else{el.innerHTML='<p class="empty">Counting matches.</p>';try{raw=await api('/v1/analytics/hero-stats',{min_average_badge:mb||null})}catch(e){el.innerHTML=`<p class="empty">${esc(whyFailed(e,'hero win rates'))}</p>`;return}}
+    const tot=raw.reduce((s,h)=>s+h.matches,0)/12;
+    d=raw.filter(h=>h.matches>0&&(!live||heroes.has(h.hero_id))).map(h=>({id:h.hero_id,name:heroName(h.hero_id),matches:h.matches,wr:h.wins/h.matches*100,pick:h.matches/(h.matches_per_bucket||tot)*100,kda:(h.total_kills+h.total_assists)/Math.max(1,h.total_deaths),souls:h.total_net_worth/h.matches}));
+    cache.meta[mb]=d;if(st.minBadge!==mb)return;
+  }
+  const s=st.sort,rows=d.slice().sort((a,b)=>s==='name'?a.name.localeCompare(b.name)*-st.dir:(a[s]-b[s])*st.dir);
+  el.innerHTML=d.length?`<table class="tbl"><thead><tr><th>#</th>${META_COLS.map(([k,l])=>`<th ${s===k?`aria-sort="${st.dir<0?'descending':'ascending'}"`:''}><button data-act="sort" data-id="${k}">${l}${s===k?(st.dir<0?' ↓':' ↑'):''}</button></th>`).join('')}</tr></thead><tbody>${rows.map((h,i)=>{const off=Math.max(-10,Math.min(10,h.wr-50));
+    return`<tr><td class="n">${i+1}</td><td><span class="name">${heroIcon(h.id)}<span>${esc(h.name)}</span></span></td><td><span class="meter" aria-hidden="true"><i class="${off<0?'lo':''}" style="${off<0?`right:50%;width:${-off*5}%`:`left:50%;width:${off*5}%`}"></i></span><span class="wr ${h.wr<50?'lo':''}">${h.wr.toFixed(1)}%</span></td><td>${h.pick.toFixed(1)}%</td><td>${h.kda.toFixed(2)}</td><td>${fmtK(h.souls)}</td><td>${fmtN(h.matches)}</td></tr>`}).join('')}</tbody></table>
+    <p class="dim" style="padding:10px 12px;font-size:12px">The bar shows distance from a 50% win rate, capped at 10 points either way.</p>`:'<p class="empty">No matches at this rank yet.</p>';
+}
+
+/* ---------- shell ---------- */
+function render(){
+  for(const v of['player','leaderboard','heroes'])$('view-'+v).hidden=st.view!==v;
+  document.querySelectorAll('.tabs a').forEach(a=>a.dataset.view===st.view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const rec=live?store.get('sl.recent',[]):[];
+  $('recent').hidden=!rec.length;$('recent').innerHTML='<span class="dim">Recent</span>'+rec.map(r=>`<button class="chip" data-act="load" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('');
+  $('note').hidden=live;
+  if(!live)$('note').innerHTML=`<span><b>This page can't reach deadlock-api.com, so everything below is made-up sample data.</b> Hosted previews block outside requests. Open the downloaded Soul Ledger file in your browser to look up real players.</span><button data-act="retry">Try live data again</button>`;
+  if(st.view==='player')renderPlayer();else if(st.view==='leaderboard')renderLeaderboard();else renderHeroes();
+  if(location.hash.slice(1)!==st.view)try{history.replaceState(null,'','#'+st.view)}catch(e){}
+}
+async function doSearch(q){
+  const box=$('results');st.q=q;if(!q.trim())return;
+  if(!live){box.hidden=false;box.innerHTML='<li><p>Search needs the live Deadlock API, which this page can\'t reach. You are looking at sample data.</p></li>';return}
+  const p=parseQuery(q);
+  if(p.id!=null){box.hidden=true;loadPlayer(p.id);return}
+  box.hidden=false;box.innerHTML='<li><p class="dim">Searching.</p></li>';
+  try{
+    const r=await api('/v1/players/steam-search',{search_query:p.name,limit:12,min_matches_played_last_30d:0});
+    if(st.q!==q)return;
+    r.forEach(x=>names.set(x.account_id,{name:x.personaname,avatar:x.avatarmedium}));
+    box.innerHTML=r.length?r.map(x=>`<li><button data-act="load" data-id="${x.account_id}"><span class="ava" style="width:34px;height:34px;font-size:16px"><span>${esc((x.personaname||'?')[0])}</span>${x.avatar?`<img src="${esc(x.avatarmedium||x.avatar)}" alt="" onerror="this.remove()">`:''}</span><span style="flex:1;min-width:0"><b>${esc(x.personaname)}</b><br><span class="dim" style="font-size:12px">${x.last_team_avg_badge?esc(rankOf(x.last_team_avg_badge).name)+' lobbies · ':''}${x.matches_played_last_30d||0} games in 30 days${x.countrycode?' · '+esc(x.countrycode):''}</span></span></button></li>`).join('')
+      :`<li><p>No Deadlock players found for "${esc(p.name)}". Names only match players the API has seen in a match. A SteamID64 or profile link always works.</p></li>`;
+  }catch(e){if(e.kind==='network'){box.hidden=true;goSample();return}box.innerHTML=`<li><p>${esc(whyFailed(e,'search results'))}</p></li>`}
+}
+document.addEventListener('click',e=>{
+  const tab=e.target.closest('a[data-view],a[href^="#"]');
+  if(tab&&['#player','#leaderboard','#heroes'].includes(tab.getAttribute('href'))){e.preventDefault();st.view=tab.getAttribute('href').slice(1);render();return}
+  if(!e.target.closest('.search'))$('results').hidden=true;
+  const b=e.target.closest('[data-act]');if(!b)return;const id=b.dataset.id;
+  switch(b.dataset.act){
+    case'load':$('results').hidden=true;if(live)loadPlayer(+id);break;
+    case'open':toggleMatch(b);break;
+    case'more':st.shown+=20;renderMatches();break;
+    case'mode':st.mode=id;st.shown=20;renderSide();renderMatches();break;
+    case'hero':st.hero=st.hero===+id?0:+id;st.shown=20;renderSide();renderMatches();break;
+    case'allheroes':st.allHeroes=!st.allHeroes;renderSide();break;
+    case'sort':if(st.sort===id)st.dir=-st.dir;else{st.sort=id;st.dir=id==='name'?1:-1}renderHeroes();break;
+    case'retry':live=true;cache.lb={};cache.meta={};boot({st:{view:st.view}});break;
+  }
+});
+$('searchForm').addEventListener('submit',e=>{e.preventDefault();doSearch($('q').value)});
+$('q').addEventListener('input',e=>{st.q=e.target.value;if(!e.target.value)$('results').hidden=true});
+$('region').addEventListener('change',e=>{st.region=e.target.value;renderLeaderboard()});
+$('minBadge').addEventListener('change',e=>{st.minBadge=+e.target.value;renderHeroes()});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['player','leaderboard','heroes'].includes(v)&&v!==st.view){st.view=v;render()}});
+addEventListener('claude:export',e=>{if(P?.matches&&st.view==='player')e.detail.setRows('#matches',filtered().slice(0,500).map(m=>({Result:isWin(m)?'Win':'Loss',Mode:MODE[modeOf(m)],Hero:heroName(m.hero_id),'K / D / A':`${m.player_kills} / ${m.player_deaths} / ${m.player_assists}`,Souls:m.net_worth,'Last hits':m.last_hits,Length:fmtDur(m.match_duration_s),Played:new Date(m.start_time*1000).toISOString().slice(0,16).replace('T',' '),'Match ID':m.match_id})))});
+window.claude?.hot?.snapshot(()=>({st}));
+
+async function boot(saved){
+  Object.assign(st,saved?.st||{});$('q').value=st.q||'';
+  const hv=location.hash.slice(1);if(!saved?.st?.view&&['player','leaderboard','heroes'].includes(hv))st.view=hv;
+  try{await loadAssets()}catch(e){if(e.kind==='network'){goSample();return}}
+  const id=st.id??store.get('sl.last',null);
+  if(id!=null){const v=st.view;await loadPlayer(id,!!saved?.st);if(v&&v!==st.view&&live){st.view=v;render()}}
+  else{if(!st.view)st.view='leaderboard';P=null;render()}
+}
+window.claude?.hot?.ready?window.claude.hot.ready(d=>boot(d||{})):boot(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
