@@ -94,7 +94,7 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .rank b{display:block;font:800 26px/1 var(--display);text-transform:uppercase}.rank span{font-size:12px;color:var(--dim)}
 .btn{padding:8px 14px;border:1px solid var(--line);border-radius:4px;background:var(--raise);font-weight:500}
 .btn:hover{border-color:var(--amber)}
-.cols{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
+.cols{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;margin-top:20px;align-items:start}
 .side{display:grid;gap:20px;min-width:0}
 .card{padding:16px}
 .card h3{font-size:19px;color:var(--dim);margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -113,9 +113,10 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .spark{width:100%;height:auto;display:block}
 .spark text{fill:var(--dim);font:11px var(--body)}
 .ht{width:100%;border-collapse:collapse}
-.ht th{font-weight:500;font-size:12px;color:var(--dim);text-align:right;padding:0 0 6px}
-.ht th:first-child,.ht td:first-child{text-align:left}
-.ht td{padding:6px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.ht th{font-weight:500;font-size:12px;color:var(--dim);text-align:right;padding:0 0 6px 14px;white-space:nowrap}
+.ht th:first-child,.ht td:first-child{text-align:left;padding-left:0;width:99%}
+.ht td small{display:block;font-size:12px;color:var(--dim)}
+.ht td{padding:6px 0 6px 14px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .ht td:first-child{white-space:normal}
 .ht button{display:flex;align-items:center;gap:8px;min-width:0}.ht button:hover{color:var(--amber)}
 .ht tr.on td{color:var(--amber)}
@@ -432,8 +433,8 @@ function renderSide(){
   /* heroes */
   const by=new Map();for(const m of filtered(false)){const o=by.get(m.hero_id)||{id:m.hero_id,g:0,w:0,k:0,d:0,a:0,nw:0,t:0};o.g++;o.w+=isWin(m)?1:0;o.k+=m.player_kills;o.d+=m.player_deaths;o.a+=m.player_assists;o.nw+=m.net_worth;o.t+=m.match_duration_s;by.set(m.hero_id,o)}
   const rows=[...by.values()].sort((a,b)=>b.g-a.g),show=st.allHeroes?rows:rows.slice(0,7);
-  if(rows.length)h+=`<div class="panel card"><h3>Heroes <small>select one to filter</small></h3><table class="ht"><thead><tr><th>Hero</th><th>Games</th><th>Win</th><th>KDA</th><th>Souls/min</th></tr></thead><tbody>${show.map(o=>{const r=pct(o.w,o.g);
-    return`<tr class="${st.hero===o.id?'on':''}"><td><button data-act="hero" data-id="${o.id}" aria-pressed="${st.hero===o.id}">${heroIcon(o.id)}<span>${esc(heroName(o.id))}</span></button></td><td>${o.g}</td><td class="wr ${r<50?'lo':''}">${r}%</td><td>${kdaOf(o.k,o.d,o.a)}</td><td>${fmtN(o.nw/Math.max(1,o.t/60))}</td></tr>`}).join('')}</tbody></table>
+  if(rows.length)h+=`<div class="panel card"><h3>Heroes <small>select one to filter</small></h3><table class="ht"><thead><tr><th>Hero</th><th>Win</th><th>KDA</th><th>Souls/min</th></tr></thead><tbody>${show.map(o=>{const r=pct(o.w,o.g);
+    return`<tr class="${st.hero===o.id?'on':''}"><td><button data-act="hero" data-id="${o.id}" aria-pressed="${st.hero===o.id}">${heroIcon(o.id)}<span>${esc(heroName(o.id))}<small>${o.g} ${o.g===1?'game':'games'}</small></span></button></td><td class="wr ${r<50?'lo':''}">${r}%</td><td>${kdaOf(o.k,o.d,o.a)}</td><td>${fmtN(o.nw/Math.max(1,o.t/60))}</td></tr>`}).join('')}</tbody></table>
     ${rows.length>7?`<button class="more" data-act="allheroes">${st.allHeroes?'Show top 7':'Show all '+rows.length+' heroes'}</button>`:''}</div>`;
   if(P.mates?.length)h+=`<div class="panel card"><h3>Plays with <small>most games on the same team</small></h3><table class="ht"><thead><tr><th>Player</th><th>Games</th><th>Win</th></tr></thead><tbody>${P.mates.map(m=>{const r=pct(m.wins,m.matches_played),nm=m.name||names.get(m.mate_id)?.name||'Account '+m.mate_id;
     return`<tr><td>${P.sample?esc(nm):`<button data-act="load" data-id="${m.mate_id}">${esc(nm)}</button>`}</td><td>${m.matches_played}</td><td class="wr ${r<50?'lo':''}">${r}%</td></tr>`}).join('')}</tbody></table></div>`;
